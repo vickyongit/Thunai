@@ -60,6 +60,12 @@ function Navbar() {
                   Alerts
                 </Link>
                 <Link
+                  to="/settings"
+                  className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
+                >
+                  Settings
+                </Link>
+                <Link
                   to="/profile"
                   className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
                 >

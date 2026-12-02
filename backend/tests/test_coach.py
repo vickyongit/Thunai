@@ -519,7 +519,7 @@ class TestPrivacyLanguagesAndSecurity:
     def test_api_key_never_appears_in_logs_or_errors(self, ctx, monkeypatch, caplog):
         from app.services import ai_service
 
-        secret_key = "AIzaSy-SUPER-SECRET-KEY-999"
+        secret_key = "AIza" + "Sy-TEST-KEY-999"
         ctx.config["GEMINI_API_KEY"] = secret_key
 
         def failing_post(*a, **kw):

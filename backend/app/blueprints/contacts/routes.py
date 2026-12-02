@@ -100,6 +100,7 @@ def create_contact():
             relationship=data["relationship"],
             priority=priority,
             notify_on_missed=bool(data.get("notify_on_missed", True)),
+            consent_confirmed=bool(data.get("consent_confirmed", False)),
         )
     except DuplicateKeyError:  # two requests raced for the same priority slot
         return _priority_conflict(priority)
@@ -165,6 +166,13 @@ def send_test_alert(contact_id):
     contact = find_contact_by_id(contact_id, uid)
     if contact is None:
         return _err("NOT_FOUND", "Contact not found.", 404)
+
+    if not bool(contact.get("consent_confirmed", False)):
+        return _err(
+            "CONSENT_REQUIRED",
+            "Permission not confirmed for this contact. Confirm their consent before sending alerts.",
+            400,
+        )
 
     now = datetime.now(timezone.utc)
     one_hour_ago = now - timedelta(hours=1)

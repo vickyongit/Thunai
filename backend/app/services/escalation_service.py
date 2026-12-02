@@ -150,10 +150,45 @@ def process_escalations(now: datetime | None = None, provider=None) -> dict:
             user = find_user_by_id(user_id)
 
             # Freshly load trusted contacts with notify_on_missed=True
-            contacts = list(
+            all_notify_contacts = list(
                 contacts_col.find({"user_id": user_id, "notify_on_missed": True})
                 .sort([("priority", 1), ("created_at", 1)])
             )
+            dose_id_str = str(dose["_id"])
+
+            # Contacts without confirmed consent are skipped ("permission not confirmed")
+            # and treated as unavailable when choosing primary/secondary.
+            unconsented = [c for c in all_notify_contacts if not c.get("consent_confirmed", False)]
+            contacts = [c for c in all_notify_contacts if c.get("consent_confirmed", False)]
+
+            for uc in unconsented:
+                uc_id = str(uc["_id"])
+                uc_raw = uc.get("phone", "")
+                uc_e164 = to_e164(uc_raw, default_country_code=default_cc)
+                uc_masked = mask_phone(uc_e164 or str(uc_raw))
+                uc_level = int(uc.get("priority", 1) or 1)
+                for ch in channels:
+                    try:
+                        insert_alert_log(
+                            user_id=user_id,
+                            dose_log_id=dose_id_str,
+                            contact_id=uc_id,
+                            contact_name=uc.get("name", ""),
+                            contact_relationship=uc.get("relationship", ""),
+                            phone_masked=uc_masked,
+                            channel=ch,
+                            level=uc_level,
+                            kind="missed_dose",
+                            status="skipped",
+                            provider=active_provider.name,
+                            error="permission not confirmed",
+                            now_utc=now,
+                            attempt=1,
+                        )
+                        counts["skipped"] += 1
+                    except DuplicateKeyError:
+                        pass
+
             if not contacts:
                 dose_col.update_one(
                     {"_id": dose["_id"]},
@@ -189,7 +224,6 @@ def process_escalations(now: datetime | None = None, provider=None) -> dict:
             contact_id = str(contact["_id"])
             contact_name = contact.get("name", "")
             contact_rel = contact.get("relationship", "")
-            dose_id_str = str(dose["_id"])
 
             raw_phone = contact.get("phone", "")
             e164_phone = to_e164(raw_phone, default_country_code=default_cc)

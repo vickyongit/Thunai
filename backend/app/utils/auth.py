@@ -48,6 +48,15 @@ def login_required(f):
                 "error": {"code": "USER_NOT_FOUND", "message": "User not found."}
             }), 401
 
+        # Token versioning: missing tv or missing user.token_version both count as 0
+        token_tv = int(payload.get("tv", 0) or 0)
+        user_tv = int(user.get("token_version", 0) or 0)
+        if token_tv != user_tv:
+            return jsonify({
+                "success": False,
+                "error": {"code": "TOKEN_REVOKED", "message": "Session expired. Please log in again."}
+            }), 401
+
         g.current_user = user
         return f(*args, **kwargs)
     return decorated

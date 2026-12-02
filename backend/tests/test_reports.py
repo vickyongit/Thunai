@@ -367,7 +367,10 @@ def ctx(app):
 def _make_user_and_token(client, name="Testuser"):
     import uuid
     email = f"report-test-{uuid.uuid4().hex[:6]}@example.com"
-    res = client.post("/api/auth/signup", json={"name": name, "email": email, "password": "Test1234"})
+    res = client.post(
+        "/api/auth/signup",
+        json={"name": name, "email": email, "password": "Test1234", "terms_accepted": True},
+    )
     data = res.get_json()
     token = data.get("data", {}).get("token") or data.get("token")
     return token, email

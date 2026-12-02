@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 import { getHealthStatus } from '../services/api.js'
 
 function HomePage() {
+  const location = useLocation()
+  const deletedNotice = location.state?.notice || null
   const [apiStatus, setApiStatus] = useState({ loading: true, data: null, error: null })
 
   useEffect(() => {
@@ -21,6 +24,11 @@ function HomePage() {
 
   return (
     <div className="space-y-8">
+      {deletedNotice && (
+        <div role="status" className="max-w-xl mx-auto p-4 bg-green-50 border border-green-200 rounded-xl text-green-800 text-sm text-center font-medium">
+          {deletedNotice}
+        </div>
+      )}
       <section className="text-center py-12">
         <div className="text-6xl mb-4">💊</div>
         <h1 className="text-4xl font-bold text-gray-900 mb-3">Welcome to Thunai</h1>

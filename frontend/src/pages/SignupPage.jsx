@@ -6,7 +6,7 @@ function SignupPage() {
   const { signup } = useAuth()
   const navigate = useNavigate()
 
-  const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', termsAccepted: false })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -21,6 +21,7 @@ function SignupPage() {
     if (!form.password) e.password = 'Password is required.'
     else if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(form.password))
       e.password = 'Min 8 chars with at least 1 letter and 1 number.'
+    if (!form.termsAccepted) e.termsAccepted = 'You must agree to the Terms and Privacy Policy.'
     return e
   }
 
@@ -33,7 +34,7 @@ function SignupPage() {
 
     setLoading(true)
     try {
-      await signup(form.name, form.email, form.password)
+      await signup(form.name, form.email, form.password, form.termsAccepted)
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setServerError(err.message || 'Signup failed. Please try again.')
@@ -43,8 +44,8 @@ function SignupPage() {
   }
 
   function handleChange(evt) {
-    const { name, value } = evt.target
-    setForm((f) => ({ ...f, [name]: value }))
+    const { name, value, type, checked } = evt.target
+    setForm((f) => ({ ...f, [name]: type === 'checkbox' ? checked : value }))
     setErrors((e) => ({ ...e, [name]: '' }))
   }
 
@@ -132,6 +133,33 @@ function SignupPage() {
               </button>
             </div>
             {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
+          </div>
+
+          <div>
+            <label className="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                name="termsAccepted"
+                checked={form.termsAccepted}
+                onChange={handleChange}
+                disabled={loading}
+                className="mt-1 rounded text-primary-600"
+              />
+              <span>
+                I agree to the{' '}
+                <Link to="/terms" className="text-primary-600 font-medium hover:underline">
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link to="/privacy" className="text-primary-600 font-medium hover:underline">
+                  Privacy Policy
+                </Link>
+                .
+              </span>
+            </label>
+            {errors.termsAccepted && (
+              <p className="mt-1 text-xs text-red-600">{errors.termsAccepted}</p>
+            )}
           </div>
 
           <button

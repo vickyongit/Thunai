@@ -1,14 +1,16 @@
 import logging
-from flask import Flask, jsonify
+import os
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from pymongo.errors import (
     ConnectionFailure,
     DuplicateKeyError,
     ServerSelectionTimeoutError,
 )
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import Config
+from .config import Config, _AUTO_GENERATED_SECRETS, _RAW_MONGO_URI, parse_origins_list
 from .extensions import DatabaseUnavailable, mongo
 
 logger = logging.getLogger(__name__)
@@ -18,23 +20,75 @@ def _error(code, message, status):
     return jsonify({"success": False, "error": {"code": code, "message": message}}), status
 
 
+def _validate_production_config(app_config: dict, explicit_overrides: dict | None) -> None:
+    overrides = explicit_overrides or {}
+    env_val = str(app_config.get("APP_ENV", "development") or "development").strip().lower()
+    if env_val not in ("development", "production"):
+        logger.warning("Invalid APP_ENV (%r); falling back to 'development'.", env_val)
+        env_val = "development"
+    app_config["APP_ENV"] = env_val
+
+    if env_val != "production":
+        return
+
+    # Force DEBUG off in production
+    app_config["DEBUG"] = False
+
+    missing = []
+    for key in ("SECRET_KEY", "JWT_SECRET_KEY"):
+        val = (app_config.get(key) or "").strip()
+        was_auto = key in _AUTO_GENERATED_SECRETS and key not in overrides and not (os.environ.get(key) or "").strip()
+        if not val or was_auto:
+            missing.append(key)
+
+    mongo_val = (app_config.get("MONGO_URI") or "").strip()
+    has_explicit_mongo = "MONGO_URI" in overrides or bool(_RAW_MONGO_URI)
+    if not mongo_val or not has_explicit_mongo:
+        missing.append("MONGO_URI")
+
+    client_urls = parse_origins_list(app_config.get("CLIENT_URLS"))
+    env_client_urls = parse_origins_list(os.environ.get("CLIENT_URLS", ""))
+    has_client_urls = bool(client_urls) and ("CLIENT_URLS" in overrides or bool(env_client_urls))
+    if not has_client_urls:
+        missing.append("CLIENT_URLS")
+
+    if missing:
+        raise RuntimeError(
+            "Cannot start in production mode. Missing required configuration: "
+            + ", ".join(missing)
+        )
+
+
 def create_app(config=None):
     app = Flask(__name__)
     app.config.from_object(Config)
     if config:
         app.config.update(config)
 
+    _validate_production_config(app.config, config)
+
     # /api/contacts and /api/contacts/ both work (no 308 redirect that breaks CORS)
     app.url_map.strict_slashes = False
+
+    if app.config.get("TRUST_PROXY", False):
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    # CORS: only allow the frontend (Vite dev server by default)
-    client_url = app.config.get("CLIENT_URL", "http://localhost:5173")
-    allowed_origins = list({client_url, "http://localhost:5173", "http://127.0.0.1:5173"})
+    # CORS: allow configured CLIENT_URLS; localhost dev origins ONLY in development
+    app_env = app.config.get("APP_ENV", "development")
+    allowed_origins = parse_origins_list(app.config.get("CLIENT_URLS"))
+    if app_env != "production":
+        if not allowed_origins:
+            fallback_origin = (app.config.get("CLIENT_URL") or "").strip().rstrip("/")
+            if fallback_origin:
+                allowed_origins.append(fallback_origin)
+        for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+            if dev_origin not in allowed_origins:
+                allowed_origins.append(dev_origin)
     CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
 
     mongo.init_app(app)
@@ -49,6 +103,7 @@ def create_app(config=None):
     from .blueprints.reports.routes import reports_bp
     from .blueprints.alerts.routes import alerts_bp
     from .blueprints.coach.routes import coach_bp
+    from .blueprints.account.routes import account_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -59,6 +114,7 @@ def create_app(config=None):
     app.register_blueprint(reports_bp)
     app.register_blueprint(alerts_bp)
     app.register_blueprint(coach_bp)
+    app.register_blueprint(account_bp)
 
     # ---------- Scheduler ----------
     from .schedulers.reminder_scheduler import start_scheduler
@@ -73,16 +129,36 @@ def create_app(config=None):
             from .models.dose_log import create_dose_log_indexes
             from .models.alert_log import create_alert_log_indexes
             from .models.coach_tip import create_coach_tip_indexes
+            from .utils.rate_limit import create_rate_limit_indexes
             create_indexes()
             create_contact_indexes()
             create_medicine_indexes()
             create_dose_log_indexes()
             create_alert_log_indexes()
             create_coach_tip_indexes()
+            create_rate_limit_indexes()
         except Exception as e:
             logger.warning("Could not create DB indexes at startup: %s", e)
 
+    # ---------- Security headers ----------
+    @app.after_request
+    def add_security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=()"
+        if request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
     # ---------- Error handlers ----------
+    @app.errorhandler(RequestEntityTooLarge)
+    @app.errorhandler(413)
+    def payload_too_large(e):
+        return _error("PAYLOAD_TOO_LARGE", "Request body is too large (maximum 100 KB).", 413)
+
     @app.errorhandler(DatabaseUnavailable)
     @app.errorhandler(ServerSelectionTimeoutError)
     @app.errorhandler(ConnectionFailure)

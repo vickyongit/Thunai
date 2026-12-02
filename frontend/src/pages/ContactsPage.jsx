@@ -13,7 +13,7 @@ const PRIORITY_COLORS = {
 }
 
 const EMPTY_FORM = {
-  name: '', phone: '', relationship: '', priority: 3, notify_on_missed: true
+  name: '', phone: '', relationship: '', priority: 3, notify_on_missed: true, consent_confirmed: false
 }
 
 function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
@@ -26,6 +26,7 @@ function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
     if (!/^\+?\d{10,15}$/.test(form.phone.trim())) e.phone = 'Phone must be 10–15 digits, optionally starting with +.'
     if (!form.relationship.trim()) e.relationship = 'Relationship is required.'
     if (!form.priority || Number(form.priority) < 1) e.priority = 'Priority must be a positive number.'
+    if (!form.consent_confirmed) e.consent_confirmed = 'Please confirm you have this person’s permission.'
     return e
   }
 
@@ -46,6 +47,7 @@ function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
       relationship: form.relationship.trim(),
       priority: Number(form.priority),
       notify_on_missed: Boolean(form.notify_on_missed),
+      consent_confirmed: Boolean(form.consent_confirmed),
     })
   }
 
@@ -97,6 +99,17 @@ function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
         Notify on missed dose
       </label>
 
+      <div>
+        <label className="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+          <input type="checkbox" name="consent_confirmed" checked={Boolean(form.consent_confirmed)}
+            onChange={handleChange} disabled={saving} className="mt-1 rounded text-primary-600" />
+          <span>I have this person&apos;s permission to share my missed-dose alerts with them.</span>
+        </label>
+        {errors.consent_confirmed && (
+          <p className="mt-1 text-xs text-red-600">{errors.consent_confirmed}</p>
+        )}
+      </div>
+
       <div className="flex gap-3 pt-2">
         <button type="submit" disabled={saving}
           className="px-5 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 text-white text-sm font-semibold rounded-lg transition">
@@ -111,13 +124,15 @@ function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
   )
 }
 
-function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId }) {
+function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId, onConfirmConsent, confirmingId }) {
   const priorityLabel = PRIORITY_LABELS[contact.priority]
   const priorityColor = PRIORITY_COLORS[contact.priority] || 'bg-gray-100 text-gray-600'
   const isSending = testingId === contact.id
+  const isConfirming = confirmingId === contact.id
+  const hasConsent = Boolean(contact.consent_confirmed)
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center font-bold text-primary-600 text-sm select-none">
@@ -131,6 +146,11 @@ function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId }) {
                   {priorityLabel}
                 </span>
               )}
+              {!hasConsent && (
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                  Permission needed
+                </span>
+              )}
             </div>
             <p className="text-xs text-gray-500 capitalize">{contact.relationship}</p>
             <p className="text-xs text-gray-600 mt-0.5">{contact.phone}</p>
@@ -139,8 +159,9 @@ function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId }) {
         <div className="flex gap-2 shrink-0 flex-wrap">
           <button
             onClick={() => onTestAlert(contact)}
-            disabled={Boolean(testingId)}
-            className="text-xs px-3 py-1.5 border border-primary-300 bg-primary-50 rounded-lg text-primary-700 font-medium hover:bg-primary-100 disabled:opacity-50 transition"
+            disabled={Boolean(testingId) || !hasConsent}
+            title={!hasConsent ? 'Confirm permission before sending alerts' : ''}
+            className="text-xs px-3 py-1.5 border border-primary-300 bg-primary-50 rounded-lg text-primary-700 font-medium hover:bg-primary-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
           >
             {isSending ? 'Sending…' : 'Send test alert'}
           </button>
@@ -154,8 +175,24 @@ function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId }) {
           </button>
         </div>
       </div>
-      {contact.notify_on_missed && (
-        <p className="mt-3 text-xs text-gray-500 flex items-center gap-1">
+
+      {!hasConsent && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-amber-900">
+            Alerts are not sent until permission is confirmed.
+          </p>
+          <button
+            onClick={() => onConfirmConsent(contact)}
+            disabled={Boolean(confirmingId)}
+            className="text-xs px-3 py-1.5 bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white font-semibold rounded-lg transition shrink-0"
+          >
+            {isConfirming ? 'Confirming…' : 'Confirm permission'}
+          </button>
+        </div>
+      )}
+
+      {contact.notify_on_missed && hasConsent && (
+        <p className="text-xs text-gray-500 flex items-center gap-1">
           <span>🔔</span> Will be notified on missed doses
         </p>
       )}
@@ -221,6 +258,7 @@ function ContactsPage() {
   const [testTarget, setTestTarget] = useState(null)
   const [testingId, setTestingId] = useState(null)
   const [testNotice, setTestNotice] = useState(null)
+  const [confirmingId, setConfirmingId] = useState(null)
 
   const fetchContacts = useCallback(async () => {
     setLoadState({ loading: true, error: null })
@@ -310,6 +348,26 @@ function ContactsPage() {
     }
   }
 
+  async function handleConfirmConsent(contact) {
+    setConfirmingId(contact.id)
+    setTestNotice(null)
+    try {
+      await updateContact(contact.id, { consent_confirmed: true })
+      await fetchContacts()
+      setTestNotice({
+        type: 'success',
+        text: `Permission confirmed for ${contact.name}.`,
+      })
+    } catch (err) {
+      setTestNotice({
+        type: 'error',
+        text: err.message || 'Could not confirm permission.',
+      })
+    } finally {
+      setConfirmingId(null)
+    }
+  }
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
@@ -355,6 +413,7 @@ function ContactsPage() {
               relationship: editingContact.relationship,
               priority: editingContact.priority,
               notify_on_missed: editingContact.notify_on_missed,
+              consent_confirmed: Boolean(editingContact.consent_confirmed),
             } : EMPTY_FORM}
             onSave={handleSave}
             onCancel={handleCancel}
@@ -406,6 +465,8 @@ function ContactsPage() {
                 setTestTarget(contact)
               }}
               testingId={testingId}
+              onConfirmConsent={handleConfirmConsent}
+              confirmingId={confirmingId}
             />
           ))}
           {contacts.length >= 5 && (

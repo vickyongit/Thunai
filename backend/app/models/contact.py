@@ -43,6 +43,8 @@ def serialize_contact(contact):
         "relationship": contact["relationship"],
         "priority": contact["priority"],
         "notify_on_missed": contact.get("notify_on_missed", True),
+        "consent_confirmed": bool(contact.get("consent_confirmed", False)),
+        "consent_at": _iso(contact.get("consent_at")),
         "created_at": _iso(contact.get("created_at")),
         "updated_at": _iso(contact.get("updated_at")),
     }
@@ -80,8 +82,17 @@ def priority_taken(user_id, priority, exclude_id=None):
     return get_contacts_collection().count_documents(query) > 0
 
 
-def insert_contact(user_id, name, phone, relationship, priority, notify_on_missed):
+def insert_contact(
+    user_id,
+    name,
+    phone,
+    relationship,
+    priority,
+    notify_on_missed,
+    consent_confirmed=False,
+):
     now = datetime.now(timezone.utc)
+    consented = bool(consent_confirmed)
     doc = {
         "user_id": user_id,
         "name": name.strip(),
@@ -89,6 +100,8 @@ def insert_contact(user_id, name, phone, relationship, priority, notify_on_misse
         "relationship": relationship.strip().lower(),
         "priority": priority,
         "notify_on_missed": notify_on_missed,
+        "consent_confirmed": consented,
+        "consent_at": now if consented else None,
         "created_at": now,
         "updated_at": now,
     }

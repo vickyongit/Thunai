@@ -128,6 +128,7 @@ def _make_contact(
     relationship="daughter",
     priority=1,
     notify_on_missed=True,
+    consent_confirmed=True,
     created_at=None,
 ):
     from app.models.contact import get_contacts_collection
@@ -140,6 +141,8 @@ def _make_contact(
         "relationship": relationship,
         "priority": priority,
         "notify_on_missed": notify_on_missed,
+        "consent_confirmed": consent_confirmed,
+        "consent_at": now if consent_confirmed else None,
         "created_at": now,
         "updated_at": now,
     }

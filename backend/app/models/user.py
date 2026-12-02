@@ -6,6 +6,8 @@ from app.extensions import mongo
 
 logger = logging.getLogger(__name__)
 
+CURRENT_TERMS_VERSION = "2026-12-01"
+
 
 def get_users_collection():
     return mongo.get_db()["users"]
@@ -52,13 +54,16 @@ def find_user_by_id(user_id):
     return get_users_collection().find_one({"_id": oid})
 
 
-def insert_user(name, email, password_hash):
+def insert_user(name, email, password_hash, terms_accepted_at=None, terms_version=CURRENT_TERMS_VERSION):
     now = datetime.now(timezone.utc)
     doc = {
         "name": name.strip(),
         "email": email.lower().strip(),
         "password_hash": password_hash,
         "role": "user",
+        "token_version": 0,
+        "terms_accepted_at": terms_accepted_at or now,
+        "terms_version": terms_version,
         "phone": None,
         "age": None,
         "gender": None,
@@ -78,3 +83,26 @@ def update_user_profile(user_id, fields):
     fields["updated_at"] = datetime.now(timezone.utc)
     get_users_collection().update_one({"_id": ObjectId(user_id)}, {"$set": fields})
     return find_user_by_id(user_id)
+
+
+def increment_token_version(user_id: str):
+    """Atomically increment token_version (invalidating all older JWTs) and return updated user."""
+    now = datetime.now(timezone.utc)
+    return get_users_collection().find_one_and_update(
+        {"_id": ObjectId(user_id)},
+        {"$inc": {"token_version": 1}, "$set": {"updated_at": now}},
+        return_document=True,
+    )
+
+
+def change_user_password(user_id: str, new_password_hash: str):
+    """Atomically update password_hash and increment token_version, returning updated user."""
+    now = datetime.now(timezone.utc)
+    return get_users_collection().find_one_and_update(
+        {"_id": ObjectId(user_id)},
+        {
+            "$set": {"password_hash": new_password_hash, "updated_at": now},
+            "$inc": {"token_version": 1},
+        },
+        return_document=True,
+    )

@@ -66,7 +66,7 @@ def check(label, got, expected):
 def new_user(tag="reports"):
     email = f"smoke-{tag}-{uuid.uuid4().hex[:6]}@example.com"
     pw = "Smoke1234pass"
-    s, b = call("POST", "/api/auth/signup", {"name": f"Smoke {tag}", "email": email, "password": pw})
+    s, b = call("POST", "/api/auth/signup", {"name": f"Smoke {tag}", "email": email, "password": pw, "terms_accepted": True})
     token = find(b, "token")
     if not token:
         s, b = call("POST", "/api/auth/login", {"email": email, "password": pw})

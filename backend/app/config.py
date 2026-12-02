@@ -9,10 +9,42 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+def _app_env() -> str:
+    raw = os.environ.get("APP_ENV", "development").strip().lower()
+    if not raw:
+        return "development"
+    if raw in ("development", "production"):
+        return raw
+    logger.warning("Invalid APP_ENV (%r); falling back to 'development'.", raw)
+    return "development"
+
+
+def parse_origins_list(raw) -> list[str]:
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple)):
+        parts = [str(x) for x in raw]
+    else:
+        parts = str(raw).split(",")
+    origins = []
+    for part in parts:
+        origin = part.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+_APP_ENV = _app_env()
+_AUTO_GENERATED_SECRETS: set[str] = set()
+
+
 def _secret(name):
-    value = os.environ.get(name)
+    value = (os.environ.get(name) or "").strip()
     if not value:
+        if _APP_ENV == "production":
+            return ""
         value = secrets.token_hex(32)
+        _AUTO_GENERATED_SECRETS.add(name)
         logger.warning(
             "%s is not set. A temporary random key was generated. "
             "Set it in your .env file for persistent sessions.", name
@@ -112,17 +144,38 @@ def _gemini_model_env(name, default="gemini-2.5-flash") -> str:
     return default
 
 
+_RAW_MONGO_URI = (os.environ.get("MONGO_URI") or os.environ.get("MONGODB_URI") or "").strip()
+
+
 class Config:
+    APP_ENV = _APP_ENV
     SECRET_KEY = _secret("SECRET_KEY")
     JWT_SECRET_KEY = _secret("JWT_SECRET_KEY")
     JWT_EXPIRES_HOURS = _int_env("JWT_EXPIRES_HOURS", 24, minimum=1)
 
-    # No credentials in code. Falls back to local MongoDB only.
-    MONGO_URI = os.environ.get("MONGO_URI") or os.environ.get("MONGODB_URI") or "mongodb://localhost:27017"
+    # No credentials in code. Falls back to local MongoDB only in development.
+    MONGO_URI = _RAW_MONGO_URI or ("mongodb://localhost:27017" if _APP_ENV != "production" else "")
     DB_NAME = os.environ.get("DB_NAME", "thunai")
 
-    DEBUG = _bool_env("FLASK_DEBUG", False)
-    CLIENT_URL = os.environ.get("CLIENT_URL", "http://localhost:5173")
+    DEBUG = False if _APP_ENV == "production" else _bool_env("FLASK_DEBUG", False)
+    CLIENT_URL = os.environ.get("CLIENT_URL", "http://localhost:5173").strip()
+    CLIENT_URLS = parse_origins_list(os.environ.get("CLIENT_URLS", ""))
+    TRUST_PROXY = _bool_env("TRUST_PROXY", False)
+    MAX_CONTENT_LENGTH = _int_env("MAX_CONTENT_LENGTH", 100 * 1024, minimum=1024)
+
+    # ── Rate Limits (Step 12A) ────────────────────────────────────────────────
+    RATE_LIMIT_LOGIN_IP_MAX               = _int_env("RATE_LIMIT_LOGIN_IP_MAX", 10, minimum=1)
+    RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS    = _int_env("RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS", 900, minimum=1)
+    RATE_LIMIT_LOGIN_EMAIL_MAX            = _int_env("RATE_LIMIT_LOGIN_EMAIL_MAX", 5, minimum=1)
+    RATE_LIMIT_LOGIN_EMAIL_WINDOW_SECONDS = _int_env("RATE_LIMIT_LOGIN_EMAIL_WINDOW_SECONDS", 900, minimum=1)
+    RATE_LIMIT_SIGNUP_IP_MAX              = _int_env("RATE_LIMIT_SIGNUP_IP_MAX", 5, minimum=1)
+    RATE_LIMIT_SIGNUP_IP_WINDOW_SECONDS   = _int_env("RATE_LIMIT_SIGNUP_IP_WINDOW_SECONDS", 3600, minimum=1)
+    RATE_LIMIT_CHANGE_PASSWORD_MAX        = _int_env("RATE_LIMIT_CHANGE_PASSWORD_MAX", 5, minimum=1)
+    RATE_LIMIT_CHANGE_PASSWORD_WINDOW_SECONDS = _int_env("RATE_LIMIT_CHANGE_PASSWORD_WINDOW_SECONDS", 3600, minimum=1)
+    RATE_LIMIT_DELETE_ACCOUNT_MAX         = _int_env("RATE_LIMIT_DELETE_ACCOUNT_MAX", 5, minimum=1)
+    RATE_LIMIT_DELETE_ACCOUNT_WINDOW_SECONDS = _int_env("RATE_LIMIT_DELETE_ACCOUNT_WINDOW_SECONDS", 3600, minimum=1)
+    RATE_LIMIT_EXPORT_MAX                 = _int_env("RATE_LIMIT_EXPORT_MAX", 3, minimum=1)
+    RATE_LIMIT_EXPORT_WINDOW_SECONDS      = _int_env("RATE_LIMIT_EXPORT_WINDOW_SECONDS", 86400, minimum=1)
 
     # Timezone — validated lazily by utils/timezone.py; store raw name here.
     _tz = os.environ.get("APP_TIMEZONE", "Asia/Kolkata")

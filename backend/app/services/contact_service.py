@@ -46,11 +46,16 @@ def validate_contact(data: dict, is_update: bool = False) -> list:
     if "notify_on_missed" in data and not isinstance(data["notify_on_missed"], bool):
         errors.append("notify_on_missed must be a boolean.")
 
+    if "consent_confirmed" in data and not isinstance(data["consent_confirmed"], bool):
+        errors.append("consent_confirmed must be a boolean.")
+
     return errors
 
 
 def build_contact_update(data: dict) -> dict:
     """Keep only known fields (call after validate_contact passes)."""
+    from datetime import datetime, timezone
+
     update = {}
     if "name" in data:
         update["name"] = data["name"].strip()
@@ -62,4 +67,8 @@ def build_contact_update(data: dict) -> dict:
         update["priority"] = int(data["priority"])
     if "notify_on_missed" in data:
         update["notify_on_missed"] = bool(data["notify_on_missed"])
+    if "consent_confirmed" in data:
+        consented = bool(data["consent_confirmed"])
+        update["consent_confirmed"] = consented
+        update["consent_at"] = datetime.now(timezone.utc) if consented else None
     return update

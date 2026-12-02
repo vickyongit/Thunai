@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { buildRateLimitMessage } from '../services/api.js'
 
 const AuthContext = createContext(null)
 
@@ -33,6 +34,14 @@ export function AuthProvider({ children }) {
     document.documentElement.classList.remove('elder-mode')
   }, [])
 
+  const updateToken = useCallback((newToken, updatedUser = null) => {
+    setStoredToken(newToken)
+    setToken(newToken)
+    if (updatedUser) {
+      setUser(updatedUser)
+    }
+  }, [])
+
   // Restore session on mount
   useEffect(() => {
     const storedToken = getStoredToken()
@@ -40,13 +49,11 @@ export function AuthProvider({ children }) {
       setLoading(false)
       return
     }
-    // Call /api/auth/me to verify token and load user
     fetch('/api/auth/me', {
       headers: { Authorization: `Bearer ${storedToken}` },
     })
       .then((res) => {
         if (res.status === 401) {
-          // Token expired or invalid — clear it
           setStoredToken(null)
           setToken(null)
           return null
@@ -61,7 +68,6 @@ export function AuthProvider({ children }) {
             document.documentElement.classList.add('elder-mode')
           }
         } else if (json !== null) {
-          // Some other error — clear token
           setStoredToken(null)
           setToken(null)
         }
@@ -80,7 +86,10 @@ export function AuthProvider({ children }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     })
-    const json = await res.json()
+    const json = await res.json().catch(() => ({}))
+    if (res.status === 429) {
+      throw new Error(buildRateLimitMessage(json, res.headers.get('Retry-After')))
+    }
     if (!json.success) {
       throw new Error(json.error?.message || 'Login failed.')
     }
@@ -93,13 +102,21 @@ export function AuthProvider({ children }) {
     return json.data
   }, [])
 
-  const signup = useCallback(async (name, email, password) => {
+  const signup = useCallback(async (name, email, password, termsAccepted = true) => {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({
+        name,
+        email,
+        password,
+        terms_accepted: Boolean(termsAccepted),
+      }),
     })
-    const json = await res.json()
+    const json = await res.json().catch(() => ({}))
+    if (res.status === 429) {
+      throw new Error(buildRateLimitMessage(json, res.headers.get('Retry-After')))
+    }
     if (!json.success) {
       throw new Error(json.error?.message || 'Signup failed.')
     }
@@ -126,7 +143,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, signup, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, token, loading, login, signup, logout, refreshUser, updateToken }}>
       {children}
     </AuthContext.Provider>
   )

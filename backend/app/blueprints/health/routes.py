@@ -24,6 +24,12 @@ def health_check():
         alerts_info = {"provider": "log", "channels": ["sms"]}
 
     try:
+        from app.services.ai_service import get_ai_health_status
+        ai_info = get_ai_health_status()
+    except Exception:
+        ai_info = {"provider": "fallback", "configured": False, "breaker_open": False}
+
+    try:
         return jsonify({
             "success": True,
             "data": {
@@ -32,6 +38,7 @@ def health_check():
                 "version": "1.0.0",
                 "scheduler": sched,
                 "alerts": alerts_info,
+                "ai": ai_info,
             },
             "message": "Service is healthy",
         }), 200

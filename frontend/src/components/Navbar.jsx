@@ -42,6 +42,12 @@ function Navbar() {
                   Reports
                 </Link>
                 <Link
+                  to="/coach"
+                  className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
+                >
+                  Coach
+                </Link>
+                <Link
                   to="/contacts"
                   className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
                 >

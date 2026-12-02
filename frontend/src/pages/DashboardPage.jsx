@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getContacts } from '../services/contactService.js'
 import { getToday, takeDose, undoDose } from '../services/doseService.js'
+import { getToday as getCoachToday } from '../services/coachService.js'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -165,6 +166,9 @@ function DashboardPage() {
   // Contacts banner
   const [contactsState, setContactsState] = useState({ loading: true, count: null, error: null })
 
+  // Best-effort coach summary card (never blocks or breaks dashboard)
+  const [coachSummary, setCoachSummary] = useState(null)
+
   // Today schedule
   const [schedule, setSchedule] = useState(null)      // { date, timezone, server_time, summary, doses }
   const [dosesLoading, setDosesLoading] = useState(true)
@@ -189,6 +193,21 @@ function DashboardPage() {
       }
     }
     fetchCount()
+    return () => { cancelled = true }
+  }, [])
+
+  // ── best-effort coach summary ──
+  useEffect(() => {
+    let cancelled = false
+    getCoachToday()
+      .then((res) => {
+        if (!cancelled && res?.data?.summary) {
+          setCoachSummary(res.data.summary)
+        }
+      })
+      .catch(() => {
+        // Calmly ignore failures so the coach card never disrupts the dashboard
+      })
     return () => { cancelled = true }
   }, [])
 
@@ -349,6 +368,27 @@ function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Daily coach summary card (non-blocking) */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <span className="text-2xl shrink-0" aria-hidden="true">✨</span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+              Daily Wellness Coach
+            </p>
+            <p className="text-sm text-gray-800 mt-0.5">
+              {coachSummary || 'View today’s personalized routine and wellness tips.'}
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/coach"
+          className="text-sm font-semibold text-primary-600 hover:text-primary-700 hover:underline shrink-0"
+        >
+          View tips →
+        </Link>
+      </div>
 
       {/* Today's schedule */}
       {dosesLoading && (

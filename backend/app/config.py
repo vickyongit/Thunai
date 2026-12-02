@@ -102,6 +102,16 @@ def _alert_provider_env(sid: str, token: str, from_num: str) -> str:
     return raw
 
 
+def _gemini_model_env(name, default="gemini-2.5-flash") -> str:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    if re.fullmatch(r"[A-Za-z0-9._-]+", raw):
+        return raw
+    logger.warning("Invalid %s (%r); using default %s.", name, raw, default)
+    return default
+
+
 class Config:
     SECRET_KEY = _secret("SECRET_KEY")
     JWT_SECRET_KEY = _secret("JWT_SECRET_KEY")
@@ -140,3 +150,10 @@ class Config:
     MAX_ALERTS_PER_USER_PER_DAY = _int_env("MAX_ALERTS_PER_USER_PER_DAY", 12, minimum=1)
     DEFAULT_COUNTRY_CODE        = _country_code_env("DEFAULT_COUNTRY_CODE", "+91")
     ALERT_INCLUDE_MEDICINE_NAME = _bool_env("ALERT_INCLUDE_MEDICINE_NAME", False)
+
+    # ── AI Coach (Step 9) ─────────────────────────────────────────────────────
+    # Check Google AI Studio for the latest Flash model name.
+    GEMINI_API_KEY              = os.environ.get("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL                = _gemini_model_env("GEMINI_MODEL", "gemini-2.5-flash")
+    AI_TIMEOUT_SECONDS          = _int_env("AI_TIMEOUT_SECONDS", 10, minimum=1)
+    AI_MAX_REFRESHES_PER_DAY    = _int_env("AI_MAX_REFRESHES_PER_DAY", 3, minimum=1)

@@ -4,8 +4,7 @@ Reminder scheduler for THUNAI.
 Runs a background job every SCHEDULER_INTERVAL_SECONDS that:
   (a) Creates today's (and yesterday's) dose logs for ALL users.
   (b) Marks overdue pending doses as "missed" with appropriate escalation_status.
-
-This module does NOT send any alerts/SMS/calls — that is Step 7.
+  (c) Processes missed-dose family alert escalations.
 """
 import os
 import logging
@@ -41,7 +40,19 @@ def run_tick(now: datetime | None = None) -> dict:
     elif now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
 
-    result = {"logs_created": 0, "marked_missed": 0, "stale": 0}
+    result = {
+        "logs_created": 0,
+        "marked_missed": 0,
+        "stale": 0,
+        "escalations": {
+            "processed": 0,
+            "alerts_sent": 0,
+            "failed": 0,
+            "skipped": 0,
+            "cancelled": 0,
+            "no_contacts": 0,
+        },
+    }
 
     # ── Import inside function to avoid circular imports at module load time ──
     from flask import current_app
@@ -117,6 +128,13 @@ def run_tick(now: datetime | None = None) -> dict:
 
     except Exception as e:
         logger.warning("Scheduler tick — error in missed-detection phase: %s", e)
+
+    # ── Part (c): Process missed-dose escalations (own try/except) ────────────
+    try:
+        from app.services.escalation_service import process_escalations
+        result["escalations"] = process_escalations(now=now)
+    except Exception as e:
+        logger.warning("Scheduler tick — error in escalation phase: %s", e)
 
     last_run_at = now
     last_run_result = result

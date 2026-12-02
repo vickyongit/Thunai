@@ -24,7 +24,11 @@ def create_dose_log_indexes():
         col.create_index([("user_id", 1), ("scheduled_date", 1)], name="user_date")
         # For missed-dose detection: find pending doses whose scheduled_at has passed
         col.create_index([("status", 1), ("scheduled_at", 1)], name="status_scheduled_at")
-        # For escalation: Step 7 picks up logs where escalation_status == "pending"
+        # For escalation: pick up logs where escalation_status is pending/in_progress
+        col.create_index(
+            [("status", 1), ("escalation_status", 1), ("next_escalation_at", 1)],
+            name="escalation_queue",
+        )
         col.create_index([("escalation_status", 1)], name="escalation_status")
         logger.info("dose_logs collection indexes ensured.")
     except Exception as e:
@@ -59,6 +63,9 @@ def serialize_dose(log):
         "stock_decremented": log.get("stock_decremented", False),
         "missed_at": _utc_iso(log.get("missed_at")),
         "escalation_status": log.get("escalation_status", "none"),
+        "escalation_level": log.get("escalation_level", 0),
+        "last_escalated_at": _utc_iso(log.get("last_escalated_at")),
+        "next_escalation_at": _utc_iso(log.get("next_escalation_at")),
         # medicine info from snapshot
         "name": snap.get("name", ""),
         "dosage": snap.get("dosage", ""),
@@ -107,6 +114,10 @@ def upsert_dose_log(
             "stock_decremented": False,
             "missed_at": None,
             "escalation_status": "none",
+            "escalation_level": 0,
+            "last_escalated_at": None,
+            "next_escalation_at": None,
+            "lease_until": None,
             "medicine_snapshot": snapshot,
             "created_at": now,
             "updated_at": now,
@@ -135,41 +146,39 @@ def find_dose_by_id(dose_id: str, user_id: str):
 def mark_dose_taken(dose_id: str, user_id: str, now_utc: datetime, was_late: bool):
     """
     Atomically mark a pending/missed dose as taken.
-    If the dose was missed and had escalation_status="pending", cancel the escalation
-    so Step 7 never alerts family about a dose that was just taken late.
+    If the dose was missed with escalation_status "pending" or "in_progress",
+    cancel the escalation atomically so no further alerts are sent.
     Returns the updated doc or None if already taken / not found.
     """
     col = get_dose_logs_collection()
-    # Build the $set, then conditionally cancel escalation
     set_fields = {
         "status": "taken",
         "taken_at": now_utc,
         "was_late": was_late,
         "updated_at": now_utc,
     }
-    # We need to also cancel escalation atomically for missed doses.
-    # We can't use a conditional $set in a single update easily without aggregation pipeline update,
-    # so we include escalation_status in the filter to handle both cases:
-    # Case A: dose was pending (escalation_status is "none") — keep it "none"
-    # Case B: dose was missed with escalation_status "pending" — set it "cancelled"
-    # We do two atomic find_one_and_update calls: first try with missed+pending escalation,
-    # if that returns None try with pending/missed status (covers pending doses & stale missed).
 
-    # Try missed with pending escalation first
+    # Try missed with active ("pending" or "in_progress") escalation first
     updated = col.find_one_and_update(
         {
             "_id": ObjectId(dose_id),
             "user_id": user_id,
             "status": "missed",
-            "escalation_status": "pending",
+            "escalation_status": {"$in": ["pending", "in_progress"]},
         },
-        {"$set": {**set_fields, "escalation_status": "cancelled"}},
+        {
+            "$set": {
+                **set_fields,
+                "escalation_status": "cancelled",
+                "lease_until": None,
+            }
+        },
         return_document=True,
     )
     if updated is not None:
         return updated
 
-    # Try any pending/missed dose (covers pending doses, stale missed, etc.)
+    # Try any pending/missed dose (covers pending doses, stale/completed/no_contacts missed, etc.)
     return col.find_one_and_update(
         {
             "_id": ObjectId(dose_id),
@@ -184,7 +193,7 @@ def mark_dose_taken(dose_id: str, user_id: str, now_utc: datetime, was_late: boo
 def undo_dose_taken(dose_id: str, user_id: str):
     """
     Atomically revert a taken dose back to pending.
-    Resets escalation_status to "none" and missed_at to null.
+    Resets escalation_status to "none", escalation_level to 0, and clears timestamps.
     Returns the updated doc or None if not taken / not found.
     """
     col = get_dose_logs_collection()
@@ -199,6 +208,10 @@ def undo_dose_taken(dose_id: str, user_id: str):
                 "stock_decremented": False,
                 "missed_at": None,
                 "escalation_status": "none",
+                "escalation_level": 0,
+                "last_escalated_at": None,
+                "next_escalation_at": None,
+                "lease_until": None,
                 "updated_at": now,
             }
         },

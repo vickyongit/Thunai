@@ -46,6 +46,8 @@ def create_app(config=None):
     from .blueprints.contacts.routes import contacts_bp
     from .blueprints.medicines.routes import medicines_bp
     from .blueprints.doses.routes import doses_bp
+    from .blueprints.reports.routes import reports_bp
+    from .blueprints.alerts.routes import alerts_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
@@ -53,6 +55,8 @@ def create_app(config=None):
     app.register_blueprint(contacts_bp)
     app.register_blueprint(medicines_bp)
     app.register_blueprint(doses_bp)
+    app.register_blueprint(reports_bp)
+    app.register_blueprint(alerts_bp)
 
     # ---------- Scheduler ----------
     from .schedulers.reminder_scheduler import start_scheduler
@@ -65,10 +69,12 @@ def create_app(config=None):
             from .models.contact import create_contact_indexes
             from .models.medicine import create_medicine_indexes
             from .models.dose_log import create_dose_log_indexes
+            from .models.alert_log import create_alert_log_indexes
             create_indexes()
             create_contact_indexes()
             create_medicine_indexes()
             create_dose_log_indexes()
+            create_alert_log_indexes()
         except Exception as e:
             logger.warning("Could not create DB indexes at startup: %s", e)
 

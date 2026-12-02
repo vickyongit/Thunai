@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   getContacts, createContact, updateContact, deleteContact
 } from '../services/contactService.js'
+import { sendTestAlert } from '../services/alertService.js'
 import LoadingSpinner from '../components/LoadingSpinner.jsx'
 
 const PRIORITY_LABELS = { 1: 'Primary', 2: 'Secondary' }
@@ -110,13 +111,14 @@ function ContactForm({ initial, onSave, onCancel, saving, serverError }) {
   )
 }
 
-function ContactCard({ contact, onEdit, onDelete }) {
+function ContactCard({ contact, onEdit, onDelete, onTestAlert, testingId }) {
   const priorityLabel = PRIORITY_LABELS[contact.priority]
   const priorityColor = PRIORITY_COLORS[contact.priority] || 'bg-gray-100 text-gray-600'
+  const isSending = testingId === contact.id
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center font-bold text-primary-600 text-sm select-none">
             {contact.name[0]?.toUpperCase()}
@@ -134,7 +136,14 @@ function ContactCard({ contact, onEdit, onDelete }) {
             <p className="text-xs text-gray-600 mt-0.5">{contact.phone}</p>
           </div>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex gap-2 shrink-0 flex-wrap">
+          <button
+            onClick={() => onTestAlert(contact)}
+            disabled={Boolean(testingId)}
+            className="text-xs px-3 py-1.5 border border-primary-300 bg-primary-50 rounded-lg text-primary-700 font-medium hover:bg-primary-100 disabled:opacity-50 transition"
+          >
+            {isSending ? 'Sending…' : 'Send test alert'}
+          </button>
           <button onClick={() => onEdit(contact)}
             className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 transition">
             Edit
@@ -146,10 +155,33 @@ function ContactCard({ contact, onEdit, onDelete }) {
         </div>
       </div>
       {contact.notify_on_missed && (
-        <p className="mt-3 text-xs text-gray-400 flex items-center gap-1">
+        <p className="mt-3 text-xs text-gray-500 flex items-center gap-1">
           <span>🔔</span> Will be notified on missed doses
         </p>
       )}
+    </div>
+  )
+}
+
+function TestAlertConfirmDialog({ contact, onConfirm, onCancel, loading }) {
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
+      <div className="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
+        <h2 className="text-lg font-bold text-gray-900 mb-2">Send test alert?</h2>
+        <p className="text-sm text-gray-600 mb-6">
+          This will send a real message to <strong>{contact.name}</strong> ({contact.phone}).
+        </p>
+        <div className="flex gap-3">
+          <button onClick={onConfirm} disabled={loading}
+            className="flex-1 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 text-white text-sm font-semibold rounded-lg transition">
+            {loading ? 'Sending…' : 'Send alert'}
+          </button>
+          <button onClick={onCancel} disabled={loading}
+            className="flex-1 py-2 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50 transition">
+            Cancel
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -186,6 +218,9 @@ function ContactsPage() {
   const [formError, setFormError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [testTarget, setTestTarget] = useState(null)
+  const [testingId, setTestingId] = useState(null)
+  const [testNotice, setTestNotice] = useState(null)
 
   const fetchContacts = useCallback(async () => {
     setLoadState({ loading: true, error: null })
@@ -252,6 +287,29 @@ function ContactsPage() {
     }
   }
 
+  async function handleTestAlertConfirm() {
+    if (!testTarget) return
+    const target = testTarget
+    setTestingId(target.id)
+    setTestNotice(null)
+    try {
+      const res = await sendTestAlert(target.id)
+      setTestTarget(null)
+      setTestNotice({
+        type: 'success',
+        text: res.message || `Test alert sent to ${target.name}.`,
+      })
+    } catch (err) {
+      setTestTarget(null)
+      setTestNotice({
+        type: 'error',
+        text: err.message || 'Failed to send test alert.',
+      })
+    } finally {
+      setTestingId(null)
+    }
+  }
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
@@ -263,6 +321,26 @@ function ContactsPage() {
           </button>
         )}
       </div>
+
+      {/* Test alert feedback */}
+      {testNotice && (
+        <div
+          role="status"
+          className={`p-4 rounded-xl text-sm flex items-center justify-between gap-3 border ${
+            testNotice.type === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{testNotice.text}</span>
+          <button
+            onClick={() => setTestNotice(null)}
+            className="text-xs underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Add/Edit form */}
       {showForm && (
@@ -318,7 +396,17 @@ function ContactsPage() {
       {!loadState.loading && contacts.length > 0 && (
         <div className="space-y-3">
           {contacts.map((c) => (
-            <ContactCard key={c.id} contact={c} onEdit={handleEditClick} onDelete={setDeleteTarget} />
+            <ContactCard
+              key={c.id}
+              contact={c}
+              onEdit={handleEditClick}
+              onDelete={setDeleteTarget}
+              onTestAlert={(contact) => {
+                setTestNotice(null)
+                setTestTarget(contact)
+              }}
+              testingId={testingId}
+            />
           ))}
           {contacts.length >= 5 && (
             <p className="text-xs text-center text-gray-400">Maximum of 5 contacts reached.</p>
@@ -333,6 +421,16 @@ function ContactsPage() {
           onConfirm={handleDeleteConfirm}
           onCancel={() => setDeleteTarget(null)}
           loading={deleting}
+        />
+      )}
+
+      {/* Test alert confirm dialog */}
+      {testTarget && (
+        <TestAlertConfirmDialog
+          contact={testTarget}
+          onConfirm={handleTestAlertConfirm}
+          onCancel={() => setTestTarget(null)}
+          loading={Boolean(testingId)}
         />
       )}
     </div>

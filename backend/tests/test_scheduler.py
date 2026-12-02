@@ -143,9 +143,11 @@ class TestMissedDetection:
         assert updated["status"] == "pending"
         assert result["marked_missed"] == 0
 
-    def test_dose_missed_after_deadline_pending_escalation(self, ctx):
+    def test_dose_missed_after_deadline_pending_escalation(self, ctx, monkeypatch):
         from app.schedulers.reminder_scheduler import run_tick
         from app.models.dose_log import get_dose_logs_collection
+        # Isolate missed-dose detection (Part b) from Step 7 escalation (Part c)
+        monkeypatch.setattr("app.services.escalation_service.process_escalations", lambda **kw: {})
         scheduled_at = datetime.now(timezone.utc) - timedelta(minutes=10)
         doc = _make_dose_log(ctx, scheduled_at=scheduled_at, status="pending")
         result = run_tick(now=datetime.now(timezone.utc))

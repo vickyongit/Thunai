@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
 from bson.errors import InvalidId
 from flask import Blueprint, g, jsonify, request
@@ -10,7 +11,20 @@ from app.models.contact import (
     get_user_contacts, insert_contact, priority_taken, serialize_contact,
     update_contact,
 )
+from app.models.alert_log import (
+    count_recent_test_alerts,
+    insert_alert_log,
+    serialize_alert,
+    update_alert_result,
+)
 from app.services.contact_service import build_contact_update, validate_contact
+from app.services.notification_service import (
+    TEST_ALERT_MESSAGE,
+    get_alert_provider,
+    get_configured_channels,
+    mask_phone,
+    to_e164,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -139,3 +153,101 @@ def delete_contact_route(contact_id):
 
     delete_contact(contact_id, uid)
     return _ok({}, "Contact deleted successfully.")
+
+
+@contacts_bp.route("/<contact_id>/test-alert", methods=["POST"])
+@login_required
+def send_test_alert(contact_id):
+    if not _valid_object_id(contact_id):
+        return _err("INVALID_ID", "Invalid contact ID.", 400)
+
+    uid = _user_id()
+    contact = find_contact_by_id(contact_id, uid)
+    if contact is None:
+        return _err("NOT_FOUND", "Contact not found.", 404)
+
+    now = datetime.now(timezone.utc)
+    one_hour_ago = now - timedelta(hours=1)
+    if count_recent_test_alerts(uid, one_hour_ago) >= 3:
+        return _err(
+            "RATE_LIMIT",
+            "Rate limit exceeded: you can send at most 3 test alerts per hour.",
+            429,
+        )
+
+    channel = get_configured_channels()[0]
+    provider = get_alert_provider()
+    raw_phone = contact.get("phone", "")
+    e164_phone = to_e164(raw_phone)
+    phone_masked = mask_phone(e164_phone or str(raw_phone))
+    level = int(contact.get("priority", 1) or 1)
+
+    if e164_phone is None:
+        insert_alert_log(
+            user_id=uid,
+            dose_log_id=None,
+            contact_id=str(contact["_id"]),
+            contact_name=contact.get("name", ""),
+            contact_relationship=contact.get("relationship", ""),
+            phone_masked=phone_masked,
+            channel=channel,
+            level=level,
+            kind="test",
+            status="skipped",
+            provider=provider.name,
+            error="invalid phone",
+            now_utc=now,
+            attempt=1,
+        )
+        return _err(
+            "INVALID_PHONE",
+            "This contact's phone number is invalid and cannot receive alerts.",
+            400,
+        )
+
+    alert_doc = insert_alert_log(
+        user_id=uid,
+        dose_log_id=None,
+        contact_id=str(contact["_id"]),
+        contact_name=contact.get("name", ""),
+        contact_relationship=contact.get("relationship", ""),
+        phone_masked=phone_masked,
+        channel=channel,
+        level=level,
+        kind="test",
+        status="queued",
+        provider=provider.name,
+        now_utc=now,
+        attempt=1,
+    )
+
+    if channel == "voice":
+        send_res = provider.send_voice(e164_phone, TEST_ALERT_MESSAGE)
+    else:
+        send_res = provider.send_sms(e164_phone, TEST_ALERT_MESSAGE)
+
+    done_at = datetime.now(timezone.utc)
+    if send_res.get("ok"):
+        updated = update_alert_result(
+            alert_doc["_id"],
+            status="sent",
+            provider_sid=send_res.get("sid"),
+            error=None,
+            provider=provider.name,
+            now_utc=done_at,
+        )
+        return _ok(
+            {"alert": serialize_alert(updated), "provider": provider.name},
+            f"Test alert sent via {channel} ({provider.name}).",
+        )
+
+    err_msg = send_res.get("error") or "Failed to send test alert."
+    update_alert_result(
+        alert_doc["_id"],
+        status="failed",
+        provider_sid=send_res.get("sid"),
+        error=err_msg,
+        provider=provider.name,
+        now_utc=done_at,
+    )
+    return _err("ALERT_SEND_FAILED", f"Could not send test alert: {err_msg}", 502)

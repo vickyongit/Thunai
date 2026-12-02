@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 import logging
 from dotenv import load_dotenv
@@ -36,12 +37,69 @@ def _int_env(name, default, minimum=1):
 
 
 def _bool_env(name, default: bool) -> bool:
-    raw = os.environ.get(name, "").lower()
+    raw = os.environ.get(name, "").strip().lower()
     if raw in ("1", "true", "yes"):
         return True
     if raw in ("0", "false", "no"):
         return False
+    if raw:
+        logger.warning(
+            "Invalid boolean for %s (%r); using default %s.", name, raw, default
+        )
     return default
+
+
+def _channels_env(name, default=("sms",)) -> list:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return list(default)
+    allowed = {"sms", "voice"}
+    parsed = []
+    invalid = []
+    for part in raw.split(","):
+        ch = part.strip().lower()
+        if not ch:
+            continue
+        if ch in allowed:
+            if ch not in parsed:
+                parsed.append(ch)
+        else:
+            invalid.append(ch)
+    if invalid:
+        logger.warning(
+            "Ignoring unsupported channel(s) in %s: %s. Allowed: sms, voice.",
+            name, ", ".join(invalid),
+        )
+    if not parsed:
+        logger.warning("No valid channels in %s; using default %s.", name, list(default))
+        return list(default)
+    return parsed
+
+
+def _country_code_env(name, default="+91") -> str:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    if re.fullmatch(r"\+\d{1,4}", raw):
+        return raw
+    logger.warning("Invalid %s (%r); using default %s.", name, raw, default)
+    return default
+
+
+def _alert_provider_env(sid: str, token: str, from_num: str) -> str:
+    raw = os.environ.get("ALERT_PROVIDER", "log").strip().lower()
+    if not raw:
+        return "log"
+    if raw not in ("log", "twilio"):
+        logger.warning("Invalid ALERT_PROVIDER (%r); falling back to 'log'.", raw)
+        return "log"
+    if raw == "twilio" and not (sid and token and from_num):
+        logger.warning(
+            "ALERT_PROVIDER is 'twilio' but TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, "
+            "or TWILIO_FROM_NUMBER is missing; falling back to 'log' provider."
+        )
+        return "log"
+    return raw
 
 
 class Config:
@@ -68,3 +126,17 @@ class Config:
     MISSED_AFTER_MINUTES       = _int_env("MISSED_AFTER_MINUTES", 5, minimum=1)
     # Doses missed more than this many minutes ago get escalation_status="stale"
     ESCALATION_MAX_DELAY_MINUTES = _int_env("ESCALATION_MAX_DELAY_MINUTES", 30, minimum=1)
+
+    # ── Family Alerts / Escalation (Step 7) ───────────────────────────────────
+    TWILIO_ACCOUNT_SID          = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+    TWILIO_AUTH_TOKEN           = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+    TWILIO_FROM_NUMBER          = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
+    ALERT_PROVIDER              = _alert_provider_env(
+        TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER
+    )
+    ALERT_CHANNELS              = _channels_env("ALERT_CHANNELS", default=("sms",))
+    ESCALATION_STEP_MINUTES     = _int_env("ESCALATION_STEP_MINUTES", 5, minimum=1)
+    MAX_ALERT_ATTEMPTS          = _int_env("MAX_ALERT_ATTEMPTS", 2, minimum=1)
+    MAX_ALERTS_PER_USER_PER_DAY = _int_env("MAX_ALERTS_PER_USER_PER_DAY", 12, minimum=1)
+    DEFAULT_COUNTRY_CODE        = _country_code_env("DEFAULT_COUNTRY_CODE", "+91")
+    ALERT_INCLUDE_MEDICINE_NAME = _bool_env("ALERT_INCLUDE_MEDICINE_NAME", False)

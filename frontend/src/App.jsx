@@ -15,6 +15,8 @@ import DashboardPage from './pages/DashboardPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import ContactsPage from './pages/ContactsPage.jsx'
 import MedicinesPage from './pages/MedicinesPage.jsx'
+import ReportsPage from './pages/ReportsPage.jsx'
+import AlertsPage from './pages/AlertsPage.jsx'
 
 function AppRoutes() {
   const navigate = useNavigate()
@@ -80,6 +82,22 @@ function AppRoutes() {
             element={
               <ProtectedRoute>
                 <MedicinesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <ProtectedRoute>
+                <AlertsPage />
               </ProtectedRoute>
             }
           />

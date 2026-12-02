@@ -12,6 +12,18 @@ def health_check():
         sched = {"enabled": False, "running": False, "last_run_at": None, "last_error": None}
 
     try:
+        from app.services.notification_service import (
+            get_configured_channels,
+            get_effective_provider_name,
+        )
+        alerts_info = {
+            "provider": get_effective_provider_name(),
+            "channels": get_configured_channels(),
+        }
+    except Exception:
+        alerts_info = {"provider": "log", "channels": ["sms"]}
+
+    try:
         return jsonify({
             "success": True,
             "data": {
@@ -19,6 +31,7 @@ def health_check():
                 "service": "thunai-api",
                 "version": "1.0.0",
                 "scheduler": sched,
+                "alerts": alerts_info,
             },
             "message": "Service is healthy",
         }), 200

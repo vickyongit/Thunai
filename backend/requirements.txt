@@ -6,3 +6,4 @@ python-dotenv==1.0.1
 PyJWT==2.9.0
 APScheduler==3.10.4
 tzdata==2024.1
+twilio==9.3.7

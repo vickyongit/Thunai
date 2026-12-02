@@ -36,10 +36,22 @@ function Navbar() {
                   Medicines
                 </Link>
                 <Link
+                  to="/reports"
+                  className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
+                >
+                  Reports
+                </Link>
+                <Link
                   to="/contacts"
                   className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
                 >
                   Contacts
+                </Link>
+                <Link
+                  to="/alerts"
+                  className="text-sm text-gray-700 font-medium hover:text-primary-600 transition"
+                >
+                  Alerts
                 </Link>
                 <Link
                   to="/profile"

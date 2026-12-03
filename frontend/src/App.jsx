@@ -2,7 +2,7 @@ import React, { useEffect } from 'react'
 import { Routes, Route, useNavigate } from 'react-router-dom'
 import { AppProvider } from './context/AppContext.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
-import { registerLogoutCallback } from './services/api.js'
+import { API_CONFIG_ERROR, registerLogoutCallback } from './services/api.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import PublicOnlyRoute from './components/PublicOnlyRoute.jsx'
@@ -132,7 +132,33 @@ function AppRoutes() {
   )
 }
 
+function ConfigErrorScreen({ message }) {
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
+      <div
+        role="alert"
+        className="max-w-lg w-full bg-white rounded-2xl shadow-sm border border-red-200 p-8 space-y-4"
+      >
+        <div className="text-sm font-semibold uppercase tracking-wide text-red-600">
+          Configuration Error
+        </div>
+        <h1 className="text-2xl font-bold text-gray-900">
+          Thunai API URL is not configured
+        </h1>
+        <p className="text-gray-700 leading-relaxed">{message}</p>
+        <p className="text-sm text-gray-500">
+          If you are the site administrator, check the <code className="bg-gray-100 px-1.5 py-0.5 rounded">VITE_API_URL</code> environment setting and trigger a fresh build.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function App() {
+  if (API_CONFIG_ERROR) {
+    return <ConfigErrorScreen message={API_CONFIG_ERROR} />
+  }
+
   return (
     <ErrorBoundary>
       <AuthProvider>

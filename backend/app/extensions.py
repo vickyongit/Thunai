@@ -1,7 +1,9 @@
 import logging
+import re
 from pymongo import MongoClient
 
 logger = logging.getLogger(__name__)
+_URI_CREDS_RE = re.compile(r"(mongodb(?:\+srv)?://[^:/\s]+:)[^@\s]+(@)", re.IGNORECASE)
 
 
 class DatabaseUnavailable(Exception):
@@ -21,7 +23,8 @@ class Mongo:
             self.db = self.cx[db_name]
             logger.info("MongoDB client created for database '%s'", db_name)
         except Exception as e:
-            logger.error("Could not create MongoDB client: %s", e)
+            safe_err = _URI_CREDS_RE.sub(r"\1[REDACTED]\2", str(e))
+            logger.error("Could not create MongoDB client: %s", safe_err)
             self.cx = None
             self.db = None
 

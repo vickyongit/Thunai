@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from pymongo.errors import (
@@ -14,6 +15,49 @@ from .config import Config, _AUTO_GENERATED_SECRETS, _RAW_MONGO_URI, parse_origi
 from .extensions import DatabaseUnavailable, mongo
 
 logger = logging.getLogger(__name__)
+
+_URI_CREDS_RE = re.compile(r"(mongodb(?:\+srv)?://[^:/\s]+:)[^@\s]+(@)", re.IGNORECASE)
+_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
+_QUERY_KEY_RE = re.compile(r"([?&](?:key|api_key|token)=)[^&\s]+", re.IGNORECASE)
+
+
+def _redact_sensitive(text: str) -> str:
+    text = _URI_CREDS_RE.sub(r"\1[REDACTED]\2", text)
+    text = _BEARER_RE.sub(r"\1[REDACTED]", text)
+    text = _QUERY_KEY_RE.sub(r"\1[REDACTED]", text)
+    return text
+
+
+class _SecretRedactionFilter(logging.Filter):
+    """Ensure credentials, bearer tokens, and API query keys never reach logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            rendered = record.getMessage()
+            clean = _redact_sensitive(rendered)
+            if clean != rendered:
+                record.msg = clean
+                record.args = ()
+        except Exception:
+            pass
+        return True
+
+
+def _configure_logging(app_config: dict) -> None:
+    raw_level = str(app_config.get("LOG_LEVEL") or "INFO").strip().upper()
+    valid_levels = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+    if raw_level not in valid_levels:
+        raw_level = "INFO"
+    level_int = getattr(logging, raw_level, logging.INFO)
+
+    logging.basicConfig(
+        level=level_int,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    root = logging.getLogger()
+    root.setLevel(level_int)
+    if not any(isinstance(f, _SecretRedactionFilter) for f in root.filters):
+        root.addFilter(_SecretRedactionFilter())
 
 
 def _error(code, message, status):
@@ -73,10 +117,7 @@ def create_app(config=None):
     if app.config.get("TRUST_PROXY", False):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    _configure_logging(app.config)
 
     # CORS: allow configured CLIENT_URLS; localhost dev origins ONLY in development
     app_env = app.config.get("APP_ENV", "development")
@@ -123,20 +164,23 @@ def create_app(config=None):
     # ---------- DB indexes (non-fatal if Mongo is down at startup) ----------
     with app.app_context():
         try:
-            from .models.user import create_indexes
-            from .models.contact import create_contact_indexes
-            from .models.medicine import create_medicine_indexes
-            from .models.dose_log import create_dose_log_indexes
-            from .models.alert_log import create_alert_log_indexes
-            from .models.coach_tip import create_coach_tip_indexes
-            from .utils.rate_limit import create_rate_limit_indexes
-            create_indexes()
-            create_contact_indexes()
-            create_medicine_indexes()
-            create_dose_log_indexes()
-            create_alert_log_indexes()
-            create_coach_tip_indexes()
-            create_rate_limit_indexes()
+            if mongo.is_connected():
+                from .models.user import create_indexes
+                from .models.contact import create_contact_indexes
+                from .models.medicine import create_medicine_indexes
+                from .models.dose_log import create_dose_log_indexes
+                from .models.alert_log import create_alert_log_indexes
+                from .models.coach_tip import create_coach_tip_indexes
+                from .utils.rate_limit import create_rate_limit_indexes
+                create_indexes()
+                create_contact_indexes()
+                create_medicine_indexes()
+                create_dose_log_indexes()
+                create_alert_log_indexes()
+                create_coach_tip_indexes()
+                create_rate_limit_indexes()
+            else:
+                logger.warning("MongoDB unreachable at startup; skipping index creation.")
         except Exception as e:
             logger.warning("Could not create DB indexes at startup: %s", e)
 

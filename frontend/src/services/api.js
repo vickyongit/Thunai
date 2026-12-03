@@ -1,4 +1,8 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
+import { resolveApiConfig } from './config.js'
+
+const { baseUrl: BASE_URL, error: API_CONFIG_ERROR } = resolveApiConfig()
+
+export { BASE_URL, API_CONFIG_ERROR }
 
 let _logoutCallback = null
 
@@ -35,6 +39,9 @@ export function buildRateLimitMessage(json, headerVal) {
 }
 
 export async function request(path, options = {}) {
+  if (API_CONFIG_ERROR) {
+    throw new Error(API_CONFIG_ERROR)
+  }
   const url = `${BASE_URL}${path}`
   const token = getToken()
   const headers = {

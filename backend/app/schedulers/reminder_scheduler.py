@@ -6,8 +6,10 @@ Runs a background job every SCHEDULER_INTERVAL_SECONDS that:
   (b) Marks overdue pending doses as "missed" with appropriate escalation_status.
   (c) Processes missed-dose family alert escalations.
 """
+import atexit
 import os
 import logging
+import threading
 from datetime import datetime, timezone, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -16,11 +18,14 @@ from apscheduler.events import EVENT_JOB_ERROR
 logger = logging.getLogger(__name__)
 
 # Module-level status (readable by the health endpoint)
+started_at: datetime | None = None
 last_run_at: datetime | None = None
 last_run_result: dict | None = None
 last_error: str | None = None
 
 _scheduler: BackgroundScheduler | None = None
+_scheduler_lock = threading.Lock()
+_atexit_registered = False
 
 
 def run_tick(now: datetime | None = None) -> dict:
@@ -161,6 +166,21 @@ def _tick_job():
         logger.exception("Unexpected error in scheduler tick: %s", e)
 
 
+def shutdown_scheduler():
+    """Gracefully stop the background scheduler if running."""
+    global _scheduler
+    with _scheduler_lock:
+        if _scheduler is not None:
+            try:
+                if _scheduler.running:
+                    _scheduler.shutdown(wait=False)
+                    logger.info("Scheduler stopped cleanly.")
+            except Exception as exc:
+                logger.warning("Error during scheduler shutdown: %s", exc)
+            finally:
+                _scheduler = None
+
+
 def start_scheduler(app):
     """
     Start the APScheduler background scheduler.
@@ -169,65 +189,120 @@ def start_scheduler(app):
     - Only starts when SCHEDULER_ENABLED is True.
     - Skips if we are the Werkzeug reloader *parent* process (WERKZEUG_RUN_MAIN != "true"
       when FLASK_DEBUG is on), so there is exactly one scheduler per process.
-    - Skips if already started.
+    - Under gunicorn (workers=1, preload_app=False) and waitress, DEBUG is False
+      so this guard lets the worker process start the scheduler exactly once.
+    - Thread-safe lock prevents duplicate starts even across concurrent imports.
     """
-    global _scheduler
+    global _scheduler, started_at, last_run_at, last_run_result, last_error, _atexit_registered
 
     if not app.config.get("SCHEDULER_ENABLED", True):
         logger.info("Scheduler is disabled (SCHEDULER_ENABLED=false).")
         return
 
-    # Werkzeug auto-reload guard
-    if app.config.get("DEBUG", False) and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+    # Werkzeug auto-reload guard (only applies when Flask debug reloader is active)
+    if (
+        app.config.get("DEBUG", False)
+        and not app.config.get("TESTING", False)
+        and os.environ.get("WERKZEUG_RUN_MAIN") != "true"
+    ):
         logger.debug("Skipping scheduler start in Werkzeug reloader parent process.")
         return
 
-    if _scheduler is not None and _scheduler.running:
-        logger.debug("Scheduler already running; skipping second start.")
-        return
+    with _scheduler_lock:
+        if _scheduler is not None and _scheduler.running:
+            logger.debug("Scheduler already running; skipping second start.")
+            return
 
-    interval = app.config.get("SCHEDULER_INTERVAL_SECONDS", 60)
+        interval = app.config.get("SCHEDULER_INTERVAL_SECONDS", 60)
 
-    _scheduler = BackgroundScheduler(
-        job_defaults={
-            "coalesce": True,
-            "max_instances": 1,
-            "misfire_grace_time": max(interval, 30),
-        },
-        timezone="UTC",
-    )
-    _scheduler.add_listener(_job_listener, EVENT_JOB_ERROR)
+        sched = BackgroundScheduler(
+            daemon=True,
+            job_defaults={
+                "coalesce": True,
+                "max_instances": 1,
+                "misfire_grace_time": max(interval, 30),
+            },
+            timezone="UTC",
+        )
+        sched.add_listener(_job_listener, EVENT_JOB_ERROR)
 
-    # Wrap the job so it runs inside the Flask app context
-    def _job_with_ctx():
-        with app.app_context():
-            _tick_job()
+        # Wrap the job so it runs inside the Flask app context
+        def _job_with_ctx():
+            with app.app_context():
+                _tick_job()
 
-    _scheduler.add_job(
-        _job_with_ctx,
-        trigger="interval",
-        seconds=interval,
-        id="reminder_tick",
-        replace_existing=True,
-    )
+        sched.add_job(
+            _job_with_ctx,
+            trigger="interval",
+            seconds=interval,
+            id="reminder_tick",
+            replace_existing=True,
+        )
 
-    _scheduler.start()
-    logger.info(
-        "Scheduler started (interval=%ss, missed_after=%smin, escalation_max=%smin).",
-        interval,
-        app.config.get("MISSED_AFTER_MINUTES", 5),
-        app.config.get("ESCALATION_MAX_DELAY_MINUTES", 30),
-    )
+        sched.start()
+        _scheduler = sched
+        started_at = datetime.now(timezone.utc)
+        last_run_at = None
+        last_run_result = None
+        last_error = None
 
-    import atexit
-    atexit.register(lambda: _scheduler.shutdown(wait=False) if _scheduler.running else None)
+        logger.info(
+            "Scheduler started (interval=%ss, missed_after=%smin, escalation_max=%smin).",
+            interval,
+            app.config.get("MISSED_AFTER_MINUTES", 5),
+            app.config.get("ESCALATION_MAX_DELAY_MINUTES", 30),
+        )
+
+        if not _atexit_registered:
+            atexit.register(shutdown_scheduler)
+            _atexit_registered = True
 
 
-def get_status() -> dict:
-    """Return the current scheduler status for the health endpoint."""
+def _utc_aware(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def get_status(interval_seconds: int | None = None) -> dict:
+    """Return the current scheduler status (including stale check) for /api/health."""
+    from flask import current_app, has_app_context
+
+    if has_app_context():
+        enabled = bool(current_app.config.get("SCHEDULER_ENABLED", True))
+        interval = int(
+            interval_seconds
+            if interval_seconds is not None
+            else current_app.config.get("SCHEDULER_INTERVAL_SECONDS", 60)
+        )
+    else:
+        enabled = _scheduler is not None
+        interval = int(interval_seconds if interval_seconds is not None else 60)
+
+    interval = max(1, interval)
+    running = bool(enabled and _scheduler is not None and _scheduler.running)
+    grace_seconds = 3 * interval
+    now = datetime.now(timezone.utc)
+
+    last_dt = _utc_aware(last_run_at)
+    start_dt = _utc_aware(started_at)
+
+    if not enabled:
+        stale = False
+    elif last_dt is not None:
+        stale = (now - last_dt).total_seconds() > grace_seconds
+    elif start_dt is not None:
+        stale = (now - start_dt).total_seconds() > grace_seconds
+    else:
+        stale = not running
+
     return {
-        "enabled": _scheduler is not None,
-        "running": _scheduler is not None and _scheduler.running,
-        "last_run_at": last_run_at.isoformat() if last_run_at else None,
+        "enabled": enabled,
+        "running": running,
+        "stale": stale,
+        "started_at": start_dt.isoformat() if start_dt else None,
+        "last_run_at": last_dt.isoformat() if last_dt else None,
         "last_error": last_error,
     }

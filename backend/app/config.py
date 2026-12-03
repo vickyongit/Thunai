@@ -147,8 +147,21 @@ def _gemini_model_env(name, default="gemini-2.5-flash") -> str:
 _RAW_MONGO_URI = (os.environ.get("MONGO_URI") or os.environ.get("MONGODB_URI") or "").strip()
 
 
+_VALID_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+def _log_level_env(name: str = "LOG_LEVEL", default: str = "INFO") -> str:
+    raw = (os.environ.get(name) or default).strip().upper()
+    if raw in _VALID_LOG_LEVELS:
+        return raw
+    logger.warning("Invalid %s (%r); falling back to '%s'.", name, raw, default)
+    return default
+
+
 class Config:
     APP_ENV = _APP_ENV
+    APP_VERSION = (os.environ.get("APP_VERSION") or "dev").strip() or "dev"
+    LOG_LEVEL = _log_level_env("LOG_LEVEL", "INFO")
     SECRET_KEY = _secret("SECRET_KEY")
     JWT_SECRET_KEY = _secret("JWT_SECRET_KEY")
     JWT_EXPIRES_HOURS = _int_env("JWT_EXPIRES_HOURS", 24, minimum=1)

@@ -1,0 +1,92 @@
+# Render Blueprint for THUNAI (Backend API + Frontend Static Site)
+# Docs: https://docs.render.com/infrastructure-as-code
+
+services:
+  - type: web
+    name: thunai-api
+    runtime: python
+    rootDir: backend
+    region: singapore
+    # Always-on paid plan required: Render's free web service plan spins down
+    # after inactivity, which would stop APScheduler missed-dose detection and
+    # family alerts. Verify Render's current plan names and prices in your
+    # dashboard before creating the Blueprint.
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -c gunicorn.conf.py wsgi:app
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_VERSION
+        value: "1.0.0"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: SCHEDULER_INTERVAL_SECONDS
+        value: "60"
+      # Safe default until you configure and verify Twilio credentials.
+      - key: ALERT_PROVIDER
+        value: log
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DB_NAME
+        value: thunai_prod
+      # Confirm Render currently supports this Python version; kept close to Python 3.14 used locally.
+      - key: PYTHON_VERSION
+        value: "3.13.2"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      # Secret / environment-specific values must be entered in the Render Dashboard (never committed).
+      - key: MONGO_URI
+        sync: false
+      - key: CLIENT_URLS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: ALERT_CHANNELS
+        sync: false
+
+  - type: web
+    name: thunai-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      # React Router SPA fallback so refreshing /dashboard or /medicines works.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      # IMPORTANT: Update https://thunai-api.onrender.com in connect-src to match
+      # your actual thunai-api URL after first deploy, then commit and redeploy thunai-web.
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; connect-src 'self' https://thunai-api.onrender.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"

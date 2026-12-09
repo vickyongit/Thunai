@@ -61,6 +61,16 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
             }),
           }
         }
+        if (String(url).includes('/api/medicines')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: { medicines: [] },
+            }),
+          }
+        }
         return {
           ok: true,
           status: 200,
@@ -96,7 +106,7 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
     expect(nav).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Medicines' }))
-    expect(await screen.findByRole('heading', { name: /medicines list/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^medicines$/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Family' }))
     expect(await screen.findByRole('heading', { name: /family & alerts/i })).toBeInTheDocument()

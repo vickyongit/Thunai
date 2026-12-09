@@ -238,6 +238,7 @@ export async function apiRequest(path, options = {}) {
             error: {
               code: json?.error?.code || 'REQUEST_FAILED',
               message: json?.error?.message || `Request failed (status ${res.status}).`,
+              details: Array.isArray(json?.error?.details) ? json.error.details : [],
             },
             status: res.status,
           }

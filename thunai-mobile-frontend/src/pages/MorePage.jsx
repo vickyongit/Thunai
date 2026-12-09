@@ -1,15 +1,14 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import pkg from '../../package.json'
 import AppLayout from '../components/AppLayout.jsx'
 import Button from '../components/Button.jsx'
 import Card from '../components/Card.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { useElderMode } from '../context/ElderModeContext.jsx'
 
 export default function MorePage() {
   const { user, logout } = useAuth()
-  const { elderMode, toggleElderMode } = useElderMode()
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -24,41 +23,51 @@ export default function MorePage() {
   }
 
   return (
-    <AppLayout title="More" subtitle="Account & display settings">
-      <Card title="Account">
+    <AppLayout title="More" subtitle="Settings & account">
+      <Card>
         <div className="space-y-1">
-          <p className="text-lg font-bold text-slate-900">{user?.name || 'THUNAI User'}</p>
+          <p className="text-xl font-bold text-slate-900">{user?.name || 'THUNAI User'}</p>
           <p className="text-base text-slate-600 break-all">{user?.email || ''}</p>
         </div>
       </Card>
 
-      <Card title="Display & Accessibility">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p id="elder-mode-label" className="text-base font-bold text-slate-900">
-              Elder Mode
-            </p>
-            <p id="elder-mode-desc" className="text-sm text-slate-600">
-              Larger text, stronger contrast, and wider touch spacing.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={elderMode}
-            aria-labelledby="elder-mode-label"
-            aria-describedby="elder-mode-desc"
-            onClick={toggleElderMode}
-            className={`relative inline-flex items-center h-9 w-16 min-w-[64px] min-h-[48px] px-1 rounded-full transition-colors ${
-              elderMode ? 'bg-primary-700' : 'bg-slate-300'
-            }`}
+      <Card title="Menu" className="p-2">
+        <div className="divide-y divide-slate-100">
+          <Link
+            to="/settings"
+            className="flex items-center justify-between gap-4 min-h-[60px] px-3 py-3 rounded-xl active:bg-slate-100 transition-colors"
           >
-            <span
-              className={`inline-block h-7 w-7 rounded-full bg-white shadow transform transition-transform ${
-                elderMode ? 'translate-x-7' : 'translate-x-0'
-              }`}
-            />
-          </button>
+            <div>
+              <p className="text-lg font-bold text-slate-900">Settings</p>
+              <p className="text-sm text-slate-600">
+                Profile, Elder Mode, language, security &amp; privacy
+              </p>
+            </div>
+            <svg
+              className="w-6 h-6 text-slate-500 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </Link>
+
+          <div className="flex items-center justify-between gap-4 min-h-[56px] px-3 py-3 text-slate-500">
+            <div>
+              <p className="text-base font-semibold">Alert History</p>
+              <p className="text-sm">Coming in a later step</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 min-h-[56px] px-3 py-3 text-slate-500">
+            <div>
+              <p className="text-base font-semibold">Wellness Coach</p>
+              <p className="text-sm">Coming in a later step</p>
+            </div>
+          </div>
         </div>
       </Card>
 
@@ -69,7 +78,7 @@ export default function MorePage() {
         </div>
       </Card>
 
-      <div className="pt-2">
+      <div className="pt-1">
         <Button
           variant="danger"
           fullWidth

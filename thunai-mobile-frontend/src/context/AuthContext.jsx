@@ -118,6 +118,20 @@ export function AuthProvider({ children }) {
     return { ok: true, data: res.data }
   }, [])
 
+  const updateSession = useCallback(async (newToken, nextUser = null) => {
+    if (newToken) {
+      await setItem(TOKEN_KEY, newToken)
+      setToken(newToken)
+    }
+    if (nextUser) {
+      setUser(nextUser)
+    }
+  }, [])
+
+  const updateUser = useCallback((nextUser) => {
+    setUser(nextUser)
+  }, [])
+
   return (
     <AuthContext.Provider
       value={{
@@ -129,6 +143,8 @@ export function AuthProvider({ children }) {
         signup,
         logout,
         restoreSession,
+        updateSession,
+        updateUser,
       }}
     >
       {children}

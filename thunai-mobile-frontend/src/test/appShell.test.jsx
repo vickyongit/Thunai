@@ -71,6 +71,28 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
             }),
           }
         }
+        if (String(url).includes('/api/contacts')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: { contacts: [] },
+            }),
+          }
+        }
+        if (String(url).includes('/api/profile')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                user: { id: 'u1', name: 'Anand', email: 'anand@example.com', elder_mode: false, language: 'en' },
+              },
+            }),
+          }
+        }
         return {
           ok: true,
           status: 200,
@@ -109,7 +131,7 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
     expect(await screen.findByRole('heading', { name: /^medicines$/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Family' }))
-    expect(await screen.findByRole('heading', { name: /family & alerts/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^family$/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Reports' }))
     expect(await screen.findByRole('heading', { name: /adherence reports/i })).toBeInTheDocument()
@@ -119,7 +141,10 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
     expect(screen.getByText('anand@example.com')).toBeInTheDocument()
     expect(screen.getByText(/v0\.1\.0/)).toBeInTheDocument()
 
-    const elderSwitch = screen.getByRole('switch', { name: /elder mode/i })
+    await user.click(screen.getByRole('link', { name: /settings/i }))
+    expect(await screen.findByRole('heading', { name: /^settings$/i })).toBeInTheDocument()
+
+    const elderSwitch = await screen.findByRole('switch', { name: /elder mode/i })
     expect(elderSwitch).toHaveAttribute('aria-checked', 'false')
     await user.click(elderSwitch)
     expect(elderSwitch).toHaveAttribute('aria-checked', 'true')

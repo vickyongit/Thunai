@@ -5,7 +5,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx'
 import Toast from './components/Toast.jsx'
 import { AuthProvider, useAuth } from './context/AuthContext.jsx'
-import { ElderModeProvider } from './context/ElderModeContext.jsx'
+import { ElderModeProvider, useElderMode } from './context/ElderModeContext.jsx'
 import { NetworkStatusProvider } from './context/NetworkStatusContext.jsx'
 import { useAndroidBackButton } from './hooks/useAndroidBackButton.js'
 import FamilyPage from './pages/FamilyPage.jsx'
@@ -13,15 +13,23 @@ import LoginPage from './pages/LoginPage.jsx'
 import MedicinesPage from './pages/MedicinesPage.jsx'
 import MorePage from './pages/MorePage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
+import SettingsPage from './pages/SettingsPage.jsx'
 import SignupPage from './pages/SignupPage.jsx'
 import TodayPage from './pages/TodayPage.jsx'
 import { getAppConfig } from './services/api.js'
 import { hideSplashScreen } from './utils/nativeShell.js'
 
 export function AppShellRoutes() {
-  const { loading } = useAuth()
+  const { user, loading } = useAuth()
+  const { setElderMode } = useElderMode()
   const [toastMessage, setToastMessage] = useState('')
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    if (typeof user?.elder_mode === 'boolean') {
+      setElderMode(user.elder_mode)
+    }
+  }, [user?.elder_mode, setElderMode])
 
   const showToast = useCallback((msg) => {
     setToastMessage(msg)
@@ -103,6 +111,14 @@ export function AppShellRoutes() {
           element={
             <ProtectedRoute>
               <MorePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
             </ProtectedRoute>
           }
         />

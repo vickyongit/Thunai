@@ -127,7 +127,7 @@ def create_app(config=None):
             fallback_origin = (app.config.get("CLIENT_URL") or "").strip().rstrip("/")
             if fallback_origin:
                 allowed_origins.append(fallback_origin)
-        for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+        for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173", ):
             if dev_origin not in allowed_origins:
                 allowed_origins.append(dev_origin)
     CORS(app, resources={r"/api/*": {"origins": allowed_origins}})

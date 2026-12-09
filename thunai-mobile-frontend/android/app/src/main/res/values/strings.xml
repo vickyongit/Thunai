@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">THUNAI</string>
+    <string name="title_activity_main">THUNAI</string>
+    <string name="package_name">com.vickyongit.thunai</string>
+    <string name="custom_url_scheme">com.vickyongit.thunai</string>
+</resources>

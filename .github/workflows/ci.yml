@@ -58,3 +58,29 @@ jobs:
           # Non-secret build check URL; real URL is configured per environment on Render.
           VITE_API_URL: https://thunai-api.example.com
         run: npm run build
+
+  mobile:
+    name: Mobile Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: thunai-mobile-frontend/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: thunai-mobile-frontend
+        run: npm ci
+
+      - name: Run mobile unit tests
+        working-directory: thunai-mobile-frontend
+        run: npm test
+
+      - name: Build mobile production bundle
+        working-directory: thunai-mobile-frontend
+        run: npm run build

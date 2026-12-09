@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-size: 18px;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+      Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font-size: inherit;
+    scroll-margin-bottom: 120px;
+  }
+
+  /* Clear visible focus ring for keyboard and accessibility switch users */
+  :focus-visible {
+    outline: 3px solid #0f766e;
+    outline-offset: 2px;
+  }
+}
+
+/* Safe-area padding utilities for Android status bar, cutouts, and gesture bar */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pl-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.pr-safe {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Elder Mode: larger type, higher contrast, extra breathing room */
+html.elder-mode {
+  font-size: 21px;
+}
+
+html.elder-mode body {
+  color: #020617;
+  background-color: #f1f5f9;
+}
+
+html.elder-mode .elder-card {
+  border-color: #94a3b8;
+  padding: 1.25rem;
+}
+
+html.elder-mode .text-slate-500,
+html.elder-mode .text-slate-600 {
+  color: #1e293b;
+}
+
+html.elder-mode button,
+html.elder-mode a,
+html.elder-mode input {
+  min-height: 52px;
+}
+
+/* Respect OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,28 @@
+# Dependencies and Vite build output
+node_modules/
+dist/
+
+# Environment files (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+
+# Android generated Gradle and APK/AAB build outputs (keep android/ source folder tracked)
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+
+# Test artifacts
+coverage/

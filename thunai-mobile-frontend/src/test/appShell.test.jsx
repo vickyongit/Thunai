@@ -81,6 +81,25 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
             }),
           }
         }
+        if (String(url).includes('/api/reports/summary')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                range: { start: '2026-12-03', end: '2026-12-09', days: 7, timezone: 'Asia/Kolkata' },
+                totals: { scheduled: 0, taken: 0, missed: 0, pending: 0, late: 0, adherence_percent: null, on_time_percent: null },
+                previous: { adherence_percent: null, delta_points: null },
+                streak_days: 0,
+                daily: [],
+                by_medicine: [],
+                by_time_of_day: [],
+                recent_missed: [],
+              },
+            }),
+          }
+        }
         if (String(url).includes('/api/profile')) {
           return {
             ok: true,
@@ -134,12 +153,13 @@ describe('App Shell, 5 Tabs, Elder Mode, and Back Button Logic', () => {
     expect(await screen.findByRole('heading', { name: /^family$/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Reports' }))
-    expect(await screen.findByRole('heading', { name: /adherence reports/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^reports$/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'More' }))
     expect(await screen.findByText('Anand')).toBeInTheDocument()
     expect(screen.getByText('anand@example.com')).toBeInTheDocument()
     expect(screen.getByText(/v0\.1\.0/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /coach/i })).toHaveAttribute('href', '/coach')
 
     await user.click(screen.getByRole('link', { name: /settings/i }))
     expect(await screen.findByRole('heading', { name: /^settings$/i })).toBeInTheDocument()

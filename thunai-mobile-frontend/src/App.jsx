@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx'
 import { ElderModeProvider, useElderMode } from './context/ElderModeContext.jsx'
 import { NetworkStatusProvider } from './context/NetworkStatusContext.jsx'
 import { useAndroidBackButton } from './hooks/useAndroidBackButton.js'
+import CoachPage from './pages/CoachPage.jsx'
 import FamilyPage from './pages/FamilyPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import MedicinesPage from './pages/MedicinesPage.jsx'
@@ -119,6 +120,14 @@ export function AppShellRoutes() {
           element={
             <ProtectedRoute>
               <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/coach"
+          element={
+            <ProtectedRoute>
+              <CoachPage />
             </ProtectedRoute>
           }
         />

@@ -55,16 +55,31 @@ export default function MorePage() {
             </svg>
           </Link>
 
-          <div className="flex items-center justify-between gap-4 min-h-[56px] px-3 py-3 text-slate-500">
+          <Link
+            to="/coach"
+            className="flex items-center justify-between gap-4 min-h-[60px] px-3 py-3 rounded-xl active:bg-slate-100 transition-colors"
+          >
             <div>
-              <p className="text-base font-semibold">Alert History</p>
-              <p className="text-sm">Coming in a later step</p>
+              <p className="text-lg font-bold text-slate-900">Coach</p>
+              <p className="text-sm text-slate-600">
+                Daily wellness tips &amp; healthy routines
+              </p>
             </div>
-          </div>
+            <svg
+              className="w-6 h-6 text-slate-500 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </Link>
 
           <div className="flex items-center justify-between gap-4 min-h-[56px] px-3 py-3 text-slate-500">
             <div>
-              <p className="text-base font-semibold">Wellness Coach</p>
+              <p className="text-base font-semibold">Alert History</p>
               <p className="text-sm">Coming in a later step</p>
             </div>
           </div>
